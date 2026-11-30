@@ -63,6 +63,16 @@ void VdecDecoder::DrainFrames() {
     }
 }
 
+template <typename PictureInfo>
+static void FillTimingInfo(PictureInfo& info, const AVCodecContext* context, u32 ticks_per_frame) {
+    if (context->framerate.num <= 0 || context->framerate.den <= 0) {
+        return;
+    }
+    info.timing_info_present_flag = 1;
+    info.num_units_in_tick = context->framerate.den;
+    info.time_scale = context->framerate.num * ticks_per_frame;
+}
+
 s32 VdecDecoder::Decode(const OrbisVideodec2InputData& input_data,
                         OrbisVideodec2FrameBuffer& frame_buffer,
                         OrbisVideodec2OutputInfo& output_info) {
@@ -164,6 +174,7 @@ s32 VdecDecoder::Decode(const OrbisVideodec2InputData& input_data,
         picture_info.pts_data = frame->pts;
         picture_info.dts_data = frame->pkt_dts;
         picture_info.attached_data = reinterpret_cast<u64>(frame->opaque);
+        FillTimingInfo(picture_info, m_codec_context.get(), 1);
 
         picture_info.frame_crop_top_offset = 0;
         picture_info.frame_crop_left_offset = 0;
@@ -179,6 +190,7 @@ s32 VdecDecoder::Decode(const OrbisVideodec2InputData& input_data,
         picture_info.pts_data = frame->pts;
         picture_info.dts_data = frame->pkt_dts;
         picture_info.attached_data = reinterpret_cast<u64>(frame->opaque);
+        FillTimingInfo(picture_info, m_codec_context.get(), 2);
 
         picture_info.frame_crop_top_offset = 0;
         picture_info.frame_crop_left_offset = 0;
@@ -250,6 +262,7 @@ s32 VdecDecoder::Flush(OrbisVideodec2FrameBuffer& frame_buffer,
         picture_info.pts_data = frame->pts;
         picture_info.dts_data = frame->pkt_dts;
         picture_info.attached_data = reinterpret_cast<u64>(frame->opaque);
+        FillTimingInfo(picture_info, m_codec_context.get(), 1);
 
         picture_info.frame_crop_top_offset = 0;
         picture_info.frame_crop_left_offset = 0;
@@ -265,6 +278,7 @@ s32 VdecDecoder::Flush(OrbisVideodec2FrameBuffer& frame_buffer,
         picture_info.pts_data = frame->pts;
         picture_info.dts_data = frame->pkt_dts;
         picture_info.attached_data = reinterpret_cast<u64>(frame->opaque);
+        FillTimingInfo(picture_info, m_codec_context.get(), 2);
 
         picture_info.frame_crop_top_offset = 0;
         picture_info.frame_crop_left_offset = 0;
