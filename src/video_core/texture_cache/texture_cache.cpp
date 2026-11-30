@@ -368,13 +368,13 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
 
         // Compressed view of uncompressed image with same block size.
         if (image_info.props.is_block && !cache_image.info.props.is_block) {
-            return {ExpandImage(image_info, cache_image_id), -1, -1};
+            return {ExpandImage(image_info, cache_image_id, merged_image_id), -1, -1};
         }
 
         if (image_info.guest_size == cache_image.info.guest_size &&
             (image_info.type == AmdGpu::ImageType::Color3D ||
              cache_image.info.type == AmdGpu::ImageType::Color3D)) {
-            return {ExpandImage(image_info, cache_image_id), -1, -1};
+            return {ExpandImage(image_info, cache_image_id, merged_image_id), -1, -1};
         }
 
         const bool guest_size_only =
@@ -407,7 +407,7 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
         // Size and resources are greater, expand the image.
         if (image_info.type == cache_image.info.type &&
             !cache_image.info.resources.Contains(image_info.resources)) {
-            return {ExpandImage(image_info, cache_image_id), -1, -1};
+            return {ExpandImage(image_info, cache_image_id, merged_image_id), -1, -1};
         }
 
         // Size is greater but resources are not, because the tiling mode is different.
@@ -577,6 +577,8 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
                     TrackImage(merged_image_id);
                 }
                 auto& merged_image = slot_images[merged_image_id];
+                LOG_INFO(Render_Vulkan, "[TexDbg] Merge mip {} slice {} from {:#x} into {:#x}", mip,
+                         slice, cache_image.info.guest_address, image_info.guest_address);
                 runtime.CopyMip(&cache_image, &merged_image, mip, slice);
                 FreeImage(cache_image_id);
             }
@@ -586,7 +588,21 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
     return {merged_image_id, -1, -1};
 }
 
-ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
+ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id,
+                                  ImageId merged_image_id) {
+    if (merged_image_id) {
+        auto& src_image = slot_images[image_id];
+        auto& merged_image = slot_images[merged_image_id];
+        LOG_INFO(Render_Vulkan, "[TexDbg] Expand into merged {:#x}: levels {} -> {}, gpu_data={}",
+                 info.guest_address, src_image.info.resources.levels,
+                 merged_image.info.resources.levels, src_image.HasGpuValidData());
+        if (src_image.HasGpuValidData()) {
+            runtime.CopyImage(&src_image, &merged_image);
+        }
+        FreeImage(image_id);
+        return merged_image_id;
+    }
+
     const auto new_image_id = slot_images.Insert(instance, runtime, slot_image_views, info);
     RegisterImage(new_image_id);
 
