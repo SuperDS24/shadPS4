@@ -307,6 +307,10 @@ ImageId TextureCache::ResolveDepthOverlap(const ImageInfo& requested_info, Bindi
     }
 
     if (recreate) {
+        LOG_INFO(Render_Vulkan, "[TexDbg] Recreate {:#x}: levels {}/{}, layers {}/{}",
+                 requested_info.guest_address, cache_image.info.resources.levels,
+                 requested_info.resources.levels, cache_image.info.resources.layers,
+                 requested_info.resources.layers);
         auto new_info = requested_info;
         new_info.resources = std::max(requested_info.resources, cache_image.info.resources);
         new_info.UpdateSize();
@@ -385,6 +389,16 @@ std::tuple<ImageId, int, int> TextureCache::ResolveOverlap(const ImageInfo& imag
             image_info.guest_size <= cache_image.info.guest_size || guest_size_only) {
             auto result_id = merged_image_id ? merged_image_id : cache_image_id;
             const auto& result_image = slot_images[result_id];
+            if (!result_image.info.resources.Contains(image_info.resources)) {
+                LOG_WARNING(Render_Vulkan,
+                            "[TexDbg] View {:#x} wants levels {} layers {} but cached image at "
+                            "{:#x} has levels {} layers {} (fmt {} vs {})",
+                            image_info.guest_address, image_info.resources.levels,
+                            image_info.resources.layers, result_image.info.guest_address,
+                            result_image.info.resources.levels, result_image.info.resources.layers,
+                            vk::to_string(image_info.pixel_format),
+                            vk::to_string(result_image.info.pixel_format));
+            }
             const bool is_compatible =
                 IsVulkanFormatCompatible(result_image.info.pixel_format, image_info.pixel_format);
             return {is_compatible ? result_id : ImageId{}, -1, -1};
@@ -583,6 +597,14 @@ ImageId TextureCache::ExpandImage(const ImageInfo& info, ImageId image_id) {
     // A CPU-dirty source is stale (e.g. a streamed texture rewritten in a reused pool slot);
     // copying it would overwrite the fresh upload with old data.
     const bool src_has_gpu_data = src_image.HasGpuValidData();
+    LOG_INFO(Render_Vulkan,
+             "[TexDbg] Expand {:#x}: size {}x{} -> {}x{}, levels {} -> {}, layers {} -> {}, "
+             "guest_size {} -> {}, fmt {} -> {}, gpu_data={}",
+             info.guest_address, src_image.info.size.width, src_image.info.size.height,
+             info.size.width, info.size.height, src_image.info.resources.levels,
+             info.resources.levels, src_image.info.resources.layers, info.resources.layers,
+             src_image.info.guest_size, info.guest_size, vk::to_string(src_image.info.pixel_format),
+             vk::to_string(info.pixel_format), src_has_gpu_data);
 
     RefreshImage(new_image);
 
